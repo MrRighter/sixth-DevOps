@@ -57,7 +57,7 @@ jobs:
 
       - name: Verify Grafana is serving dashboards
         env:
-          DB_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           if (Test-Path ".env") {
