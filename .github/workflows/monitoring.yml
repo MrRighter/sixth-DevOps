@@ -14,24 +14,24 @@ jobs:
 
       - name: Validate Prometheus config (promtool)
         run: |
-          set -euo pipefail
-          docker run --rm --entrypoint promtool \
-            -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
-            -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
-            prom/prometheus:v2.53.0 \
+          $ErrorActionPreference = "Stop"
+          docker run --rm --entrypoint promtool `
+            -v "${PWD}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro" `
+            -v "${PWD}/prometheus/alerts:/etc/prometheus/alerts:ro" `
+            prom/prometheus:v2.53.0 `
             check config /etc/prometheus/prometheus.yml
-          echo "prometheus.yml + alert rules are valid"
+          Write-Output "prometheus.yml + alert rules are valid"
 
       - name: Validate Prometheus alert rules (promtool)
         run: |
-          set -euo pipefail
-          for f in prometheus/alerts/*.yml; do
-            docker run --rm --entrypoint promtool \
-              -v "$PWD/prometheus/alerts":/rules:ro \
-              prom/prometheus:v2.53.0 \
-              check rules "/rules/$(basename "$f")"
-          done
-          echo "All alert rule files are valid"
+          $ErrorActionPreference = "Stop"
+          Get-ChildItem -Path "prometheus/alerts/*.yml" | ForEach-Object {
+            docker run --rm --entrypoint promtool `
+              -v "${PWD}/prometheus/alerts:/rules:ro" `
+              prom/prometheus:v2.53.0 `
+              check rules "/rules/$($_.Name)"
+          }
+          Write-Output "All alert rule files are valid"
 
       - name: Validate Compose file
         run: docker compose -f docker-compose.monitoring.yml config -q
