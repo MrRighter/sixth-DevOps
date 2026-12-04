@@ -13,14 +13,14 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Prometheus config (promtool)
-              run: |
-                set -euo pipefail
-                docker run --rm --entrypoint promtool \
-                  -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
-                  -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
-                  prom/prometheus:v2.53.0 \
-                  check config /etc/prometheus/prometheus.yml
-                echo "prometheus.yml + alert rules are valid"
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
+            -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
+            prom/prometheus:v2.53.0 \
+            check config /etc/prometheus/prometheus.yml
+          echo "prometheus.yml + alert rules are valid"
 
       - name: Validate Prometheus alert rules (promtool)
         run: |
@@ -41,19 +41,19 @@ jobs:
           docker compose -f docker-compose.monitoring.yml up -d --remove-orphans
 
       - name: Verify all Prometheus targets are UP
-              run: |
-                python -c "
-                import json, time, urllib.request, sys
-                for _ in range(10):
-                    data = json.loads(urllib.request.urlopen('http://localhost:9090/api/v1/targets').read().decode())
-                    down = [t for t in data['data']['activeTargets'] if t.get('health') != 'up']
-                    if not down:
-                        print('All targets UP')
-                        sys.exit(0)
-                    time.sleep(10)
-                print('Some targets are DOWN:', down)
-                sys.exit(1)
-                "
+        run: |
+          python -c "
+          import json, time, urllib.request, sys
+          for _ in range(10):
+              data = json.loads(urllib.request.urlopen('http://localhost:9090/api/v1/targets').read().decode())
+              down = [t for t in data['data']['activeTargets'] if t.get('health') != 'up']
+              if not down:
+                  print('All targets UP')
+                  sys.exit(0)
+              time.sleep(10)
+          print('Some targets are DOWN:', down)
+          sys.exit(1)
+          "
 
       - name: Verify Grafana is serving dashboards
         run: |
