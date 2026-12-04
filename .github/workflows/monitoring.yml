@@ -13,23 +13,23 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Prometheus config (promtool)
-        run: |
-          set -euo pipefail
-          docker run --rm \
-            -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
-            -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
-            prom/prometheus:v2.53.0 \
-            promtool check config /etc/prometheus/prometheus.yml
-          echo "prometheus.yml + alert rules are valid"
+              run: |
+                set -euo pipefail
+                docker run --rm --entrypoint promtool \
+                  -v "$PWD/prometheus/prometheus.yml":/etc/prometheus/prometheus.yml:ro \
+                  -v "$PWD/prometheus/alerts":/etc/prometheus/alerts:ro \
+                  prom/prometheus:v2.53.0 \
+                  check config /etc/prometheus/prometheus.yml
+                echo "prometheus.yml + alert rules are valid"
 
       - name: Validate Prometheus alert rules (promtool)
         run: |
           set -euo pipefail
           for f in prometheus/alerts/*.yml; do
-            docker run --rm \
+            docker run --rm --entrypoint promtool \
               -v "$PWD/prometheus/alerts":/rules:ro \
               prom/prometheus:v2.53.0 \
-              promtool check rules "/rules/$(basename "$f")"
+              check rules "/rules/$(basename "$f")"
           done
           echo "All alert rule files are valid"
 
@@ -41,29 +41,32 @@ jobs:
           docker compose -f docker-compose.monitoring.yml up -d --remove-orphans
 
       - name: Verify all Prometheus targets are UP
-        run: |
-          set -euo pipefail
-          for i in $(seq 1 10); do
-            DOWN=$(curl -sf http://localhost:9090/api/v1/targets | jq '[.data.activeTargets[] | select(.health != "up")] | length')
-            if [ "$DOWN" = "0" ]; then
-              echo "All targets UP"
-              break
-            fi
-            sleep 10
-          done
-          [ "$DOWN" = "0" ] || {
-            echo "Some targets are DOWN:"
-            curl -sf http://localhost:9090/api/v1/targets | jq '.data.activeTargets[] | select(.health != "up")'
-            exit 1
-          }
+              run: |
+                python -c "
+                import json, time, urllib.request, sys
+                for _ in range(10):
+                    data = json.loads(urllib.request.urlopen('http://localhost:9090/api/v1/targets').read().decode())
+                    down = [t for t in data['data']['activeTargets'] if t.get('health') != 'up']
+                    if not down:
+                        print('All targets UP')
+                        sys.exit(0)
+                    time.sleep(10)
+                print('Some targets are DOWN:', down)
+                sys.exit(1)
+                "
 
       - name: Verify Grafana is serving dashboards
         run: |
-          set -euo pipefail
-          curl -sf http://localhost:3000/api/health > /dev/null
-          COUNT=$(curl -sf -u "admin:${GRAFANA_PASSWORD:-admin}" http://localhost:3000/api/search?type=dash-db | jq 'length')
-          echo "Grafana is healthy, ${COUNT} dashboards available"
-          [ "$COUNT" -ge 3 ] || {
-            echo "Expected at least 3 dashboards (node/cadvisor/postgres)"
-            exit 1
-          }
+          python -c "
+          import base64, json, urllib.request, sys
+          urllib.request.urlopen('http://localhost:3000/api/health').read()
+          pwd = '${GRAFANA_PASSWORD:-admin}'
+          token = base64.b64encode(f'admin:{pwd}'.encode()).decode()
+          req = urllib.request.Request('http://localhost:3000/api/search?type=dash-db', headers={'Authorization': f'Basic {token}'})
+          dashboards = json.loads(urllib.request.urlopen(req).read().decode())
+          count = len(dashboards)
+          print(f'Grafana is healthy, {count} dashboards available')
+          if count < 3:
+              print('Expected at least 3 dashboards (node/cadvisor/postgres)')
+              sys.exit(1)
+          "
