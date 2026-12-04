@@ -37,6 +37,9 @@ jobs:
         run: docker compose -f docker-compose.monitoring.yml config -q
 
       - name: Deploy monitoring stack
+        env:
+          PG_EXPORTER_PASSWORD: ${{ secrets.PG_EXPORTER_PASSWORD }}
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
         run: |
           docker compose -f docker-compose.monitoring.yml up -d --remove-orphans
 
