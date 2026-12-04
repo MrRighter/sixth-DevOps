@@ -56,11 +56,21 @@ jobs:
           "
 
       - name: Verify Grafana is serving dashboards
+        env:
+          DB_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
         run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path ".env") {
+            Get-Content ".env" | ForEach-Object {
+              if ($_ -match '^\s*GRAFANA_PASSWORD\s*=\s*(.+)\s*$') {
+                $env:GRAFANA_PASSWORD = $matches[1].Trim()
+              }
+            }
+          }
           python -c "
-          import base64, json, urllib.request, sys
+          import base64, json, os, urllib.request, sys
           urllib.request.urlopen('http://localhost:3000/api/health').read()
-          pwd = '${GRAFANA_PASSWORD:-admin}'
+          pwd = os.environ.get('GRAFANA_PASSWORD', 'admin')
           token = base64.b64encode(f'admin:{pwd}'.encode()).decode()
           req = urllib.request.Request('http://localhost:3000/api/search?type=dash-db', headers={'Authorization': f'Basic {token}'})
           dashboards = json.loads(urllib.request.urlopen(req).read().decode())
